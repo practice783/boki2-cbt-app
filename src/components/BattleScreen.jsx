@@ -45,17 +45,29 @@ function createEmptyRow() {
 export default function BattleScreen({
   title,
   encounters,
+  navigation = null,
   isRevenge = false,
   onExit,
   onRecordAnswer,
   onFinish,
 }) {
+  const navConfig = {
+    allowSkip: navigation?.allowSkip ?? true,
+    allowJump: navigation?.allowJump ?? true,
+    showNextOnWrong: navigation?.showNextOnWrong ?? true,
+    saveDraftOnSkip: navigation?.saveDraftOnSkip ?? true,
+  };
+
   const [index, setIndex] = useState(0);
   const [hp, setHp] = useState(MAX_PLAYER_HP);
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [enemyHpPct, setEnemyHpPct] = useState(100);
+
+  // Per-encounter saved state map so drafts & answers persist across jump/skip
+  const [savedResponses, setSavedResponses] = useState({});
+  const shuffledCacheRef = useRef({});
 
   // Answer state
   const [debitRows, setDebitRows] = useState([createEmptyRow()]);
@@ -79,34 +91,99 @@ export default function BattleScreen({
   const current = encounters[index];
   const total = encounters.length;
 
-  // Shuffle accountOptions / choices fresh every time a new encounter is displayed
+  // Shuffle accountOptions / choices once per encounter within this battle session
   const shuffledOptions = useMemo(() => {
     if (current?.type === 'journal' && Array.isArray(current.accountOptions)) {
-      return shuffleArray(current.accountOptions);
+      if (!shuffledCacheRef.current[`j_${current.id}`]) {
+        shuffledCacheRef.current[`j_${current.id}`] = shuffleArray(current.accountOptions);
+      }
+      return shuffledCacheRef.current[`j_${current.id}`];
     }
     return [];
-  }, [current?.id, index]);
+  }, [current?.id]);
 
   const shuffledChoices = useMemo(() => {
     if (current?.type === 'choice' && Array.isArray(current.choices)) {
-      return shuffleArray(current.choices);
+      if (!shuffledCacheRef.current[`c_${current.id}`]) {
+        shuffledCacheRef.current[`c_${current.id}`] = shuffleArray(current.choices);
+      }
+      return shuffledCacheRef.current[`c_${current.id}`];
     }
     return [];
-  }, [current?.id, index]);
+  }, [current?.id]);
 
-  // Reset inputs whenever encounter changes
-  useEffect(() => {
-    setDebitRows([createEmptyRow()]);
-    setCreditRows([createEmptyRow()]);
-    setTableValues({});
-    setSelectedChoice('');
-    setDraftValues({});
-    setDraftChecked(false);
-    setGradedResult(null);
-    setEnemyHpPct(100);
+  const snapshotCurrent = (overrideGradedResult = gradedResult, overrideEnemyHpPct = enemyHpPct) => {
+    if (!current) return;
+    setSavedResponses((prev) => ({
+      ...prev,
+      [current.id]: {
+        debitRows,
+        creditRows,
+        tableValues,
+        selectedChoice,
+        draftValues,
+        draftChecked,
+        gradedResult: overrideGradedResult,
+        enemyHpPct: overrideEnemyHpPct,
+      },
+    }));
+  };
+
+  const loadEncounterState = (targetIndex) => {
+    const target = encounters[targetIndex];
+    if (!target) return;
+    const saved = navConfig.saveDraftOnSkip ? savedResponses[target.id] : null;
+    if (saved) {
+      setDebitRows(saved.debitRows?.length ? saved.debitRows : [createEmptyRow()]);
+      setCreditRows(saved.creditRows?.length ? saved.creditRows : [createEmptyRow()]);
+      setTableValues(saved.tableValues || {});
+      setSelectedChoice(saved.selectedChoice || '');
+      setDraftValues(saved.draftValues || {});
+      setDraftChecked(Boolean(saved.draftChecked));
+      setGradedResult(saved.gradedResult || null);
+      setEnemyHpPct(saved.gradedResult?.isCorrect ? 0 : 100);
+    } else {
+      setDebitRows([createEmptyRow()]);
+      setCreditRows([createEmptyRow()]);
+      setTableValues({});
+      setSelectedChoice('');
+      setDraftValues({});
+      setDraftChecked(false);
+      setGradedResult(null);
+      setEnemyHpPct(100);
+    }
     setFloatingText(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [index, current?.id]);
+  };
+
+  const handleJump = (targetIndex) => {
+    if (targetIndex === index || targetIndex < 0 || targetIndex >= total) return;
+    if (navConfig.saveDraftOnSkip) {
+      snapshotCurrent();
+    }
+    setIndex(targetIndex);
+    loadEncounterState(targetIndex);
+  };
+
+  const handleSkip = () => {
+    if (!navConfig.allowSkip) return;
+    if (navConfig.saveDraftOnSkip) {
+      snapshotCurrent();
+    }
+    // Jump to next unanswered question if any, otherwise wrap or go to next
+    for (let offset = 1; offset <= total; offset += 1) {
+      const candidate = (index + offset) % total;
+      const candId = encounters[candidate].id;
+      if (candidate !== index && !savedResponses[candId]?.gradedResult) {
+        setIndex(candidate);
+        loadEncounterState(candidate);
+        return;
+      }
+    }
+    const nextIdx = (index + 1) % total;
+    setIndex(nextIdx);
+    loadEncounterState(nextIdx);
+  };
 
   // Live debit/credit balance sums for journal input aid
   const debitSum = useMemo(
@@ -150,6 +227,7 @@ export default function BattleScreen({
 
     const isCorrect = result.isCorrect;
     setGradedResult(result);
+    const nextEnemyHp = isCorrect ? 0 : 100;
 
     if (isCorrect) {
       const nextCombo = combo + 1;
@@ -172,6 +250,7 @@ export default function BattleScreen({
       setTimeout(() => setShakePlayer(false), 450);
     }
 
+    snapshotCurrent(result, nextEnemyHp);
     onRecordAnswer(current, isCorrect);
 
     setTimeout(() => {
@@ -179,17 +258,48 @@ export default function BattleScreen({
     }, 120);
   };
 
+  const answeredCount = useMemo(
+    () => encounters.filter((enc) => Boolean(savedResponses[enc.id]?.gradedResult)).length,
+    [encounters, savedResponses]
+  );
+
+  const allAnswered = answeredCount >= total;
+
   const handleNext = () => {
-    if (index + 1 >= total) {
+    if (allAnswered) {
       onFinish({
         total,
         correctCount,
         remainingHp: hp,
         maxCombo,
       });
-    } else {
-      setIndex((i) => i + 1);
+      return;
     }
+
+    // Find next unanswered question after current index
+    for (let offset = 1; offset <= total; offset += 1) {
+      const candidate = (index + offset) % total;
+      const candId = encounters[candidate].id;
+      if (!savedResponses[candId]?.gradedResult) {
+        handleJump(candidate);
+        return;
+      }
+    }
+
+    onFinish({
+      total,
+      correctCount,
+      remainingHp: hp,
+      maxCombo,
+    });
+  };
+
+  const toggleTableSign = (key) => {
+    setTableValues((prev) => {
+      const cur = String(prev[key] ?? '');
+      const next = cur.startsWith('-') ? cur.slice(1) : cur === '' ? '-' : `-${cur}`;
+      return { ...prev, [key]: next };
+    });
   };
 
   const renderTableCell = (cell, rIdx, cIdx) => {
@@ -201,8 +311,23 @@ export default function BattleScreen({
       const val = tableValues[key] ?? '';
       const detail = gradedResult?.details?.[key];
       return (
-        <div key={`${rIdx}-${cIdx}`} className="min-w-[140px]">
-          <div className="relative">
+        <div key={`${rIdx}-${cIdx}`} className="min-w-[164px]">
+          <div className="flex items-center gap-1">
+            {!gradedResult && (
+              <button
+                type="button"
+                onClick={() => toggleTableSign(key)}
+                aria-label={`${key}の符号を切り替え`}
+                title="プラス／マイナス切替"
+                className={`px-2 py-2 rounded-lg text-xs font-black border shrink-0 transition active:scale-95 ${
+                  String(val).startsWith('-')
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                ±
+              </button>
+            )}
             <input
               type="text"
               inputMode="numeric"
@@ -216,7 +341,7 @@ export default function BattleScreen({
               }
               placeholder={`${key}を入力`}
               aria-label={`空欄 ${key}`}
-              className={`w-full rounded-lg px-2.5 py-2 text-right text-base tabular-nums font-semibold border focus:outline-none transition ${
+              className={`flex-1 min-w-0 w-full rounded-lg px-2.5 py-2 text-right text-base tabular-nums font-semibold border focus:outline-none transition ${
                 detail
                   ? detail.ok
                     ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
@@ -287,6 +412,46 @@ export default function BattleScreen({
         {isRevenge && (
           <div className="mt-1.5 text-center text-[11px] font-bold text-rose-300 tracking-wide">
             宿敵リベンジモード — {title}
+          </div>
+        )}
+        {navConfig.allowJump && total > 1 && (
+          <div className="mt-2 flex items-center gap-1.5 overflow-x-auto scroll-thin pb-0.5">
+            {encounters.map((enc, idx) => {
+              const saved = savedResponses[enc.id];
+              const isCurrent = idx === index;
+              const isGraded = Boolean(saved?.gradedResult);
+              const isCorrect = saved?.gradedResult?.isCorrect;
+              const hasDraftInput =
+                !isGraded &&
+                saved &&
+                (Object.values(saved.tableValues || {}).some((v) => v !== '') ||
+                  Object.values(saved.draftValues || {}).some((v) => v !== '') ||
+                  (saved.debitRows || []).some((r) => r.account || r.amount) ||
+                  (saved.creditRows || []).some((r) => r.account || r.amount) ||
+                  Boolean(saved.selectedChoice));
+
+              return (
+                <button
+                  key={enc.id}
+                  type="button"
+                  onClick={() => handleJump(idx)}
+                  aria-label={`問題 ${idx + 1} へ移動`}
+                  className={`min-w-8 h-7 px-2 rounded-lg text-xs font-black tabular-nums border shrink-0 transition active:scale-95 ${
+                    isCurrent
+                      ? 'bg-amber-400 text-slate-950 border-amber-300 shadow-sm'
+                      : isGraded
+                        ? isCorrect
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                          : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                        : hasDraftInput
+                          ? 'bg-sky-500/15 text-sky-300 border-sky-500/40'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:border-slate-600'
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
           </div>
         )}
       </header>
@@ -661,14 +826,26 @@ export default function BattleScreen({
 
         {/* Action Button or Feedback */}
         {!gradedResult ? (
-          <button
-            type="button"
-            onClick={handleSubmit}
-            className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 hover:brightness-105 text-slate-950 font-display text-lg font-black shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transition active:scale-[0.985]"
-          >
-            <Swords className="w-5 h-5" strokeWidth={2.5} />
-            攻撃する（解答）
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={handleSubmit}
+              className="w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-400 to-orange-500 hover:brightness-105 text-slate-950 font-display text-lg font-black shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transition active:scale-[0.985]"
+            >
+              <Swords className="w-5 h-5" strokeWidth={2.5} />
+              攻撃する（解答）
+            </button>
+            {navConfig.allowSkip && total > 1 && (
+              <button
+                type="button"
+                onClick={handleSkip}
+                className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 flex items-center justify-center gap-1.5 transition active:scale-[0.985]"
+              >
+                <span>スキップして次の未解答問題へ（入力は保存）</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         ) : (
           <section ref={feedbackRef} className="space-y-3 animate-fade-in">
             {/* Verdict banner */}
@@ -776,7 +953,7 @@ export default function BattleScreen({
               onClick={handleNext}
               className="w-full py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display text-lg font-black shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition active:scale-[0.985]"
             >
-              <span>{index + 1 >= total ? 'リザルトを見る' : '次へ進む'}</span>
+              <span>{allAnswered ? 'リザルトを見る' : '次の未解答問題へ進む'}</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
             </button>
           </section>

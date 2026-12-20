@@ -46,6 +46,7 @@ export default function App() {
       stageId: stage.stageId,
       title: stage.title,
       encounters: stage.encounters,
+      navigation: stage.navigation || null,
       runKey: Date.now(),
     });
     setScreen('battle');
@@ -199,6 +200,7 @@ export default function App() {
           key={activeBattle.runKey}
           title={activeBattle.title}
           encounters={activeBattle.encounters}
+          navigation={activeBattle.navigation}
           isRevenge={activeBattle.mode === 'revenge'}
           onExit={() => setScreen(activeBattle.mode === 'revenge' ? 'nemesis' : 'stages')}
           onRecordAnswer={handleRecordAnswer}
