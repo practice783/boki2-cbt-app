@@ -60,7 +60,7 @@ boki2-cbt-app/
 
 ### Streamlit で起動する（ローカル）
 ```bash
-git clone https://github.com/Wantarot/boki2-cbt-app.git
+git clone https://github.com/practice783/boki2-cbt-app.git
 cd boki2-cbt-app
 pip install -r requirements.txt
 streamlit run streamlit_app.py
@@ -70,7 +70,7 @@ streamlit run streamlit_app.py
 1. [Streamlit Community Cloud](https://share.streamlit.io/) に GitHub アカウントでログイン
 2. **Create app** → **Yup, I have an app** を選択
 3. 以下を指定して **Deploy!** をクリック：
-   - **Repository**: `Wantarot/boki2-cbt-app`
+   - **Repository**: `practice783/boki2-cbt-app`
    - **Branch**: `main`
    - **Main file path**: `streamlit_app.py`
 
