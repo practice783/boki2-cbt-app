@@ -220,6 +220,21 @@ function main() {
           reportError(prefix, `choice answer "${correct}" is not present in choices`);
         }
       }
+
+      if (enc.draft !== undefined) {
+        if (!enc.draft || typeof enc.draft !== 'object' || !Array.isArray(enc.draft.rows) || enc.draft.rows.length === 0) {
+          reportError(prefix, `draft.rows must be a non-empty array when draft is provided`);
+        } else {
+          for (const dRow of enc.draft.rows) {
+            if (!dRow.key || !dRow.label) {
+              reportError(prefix, `draft row must include "key" and "label"`);
+            }
+            if (typeof dRow.answer !== 'number' || !Number.isFinite(dRow.answer)) {
+              reportError(prefix, `draft row "${dRow.key || 'unknown'}" answer must be a finite number`);
+            }
+          }
+        }
+      }
     }
   }
 

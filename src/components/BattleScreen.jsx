@@ -62,6 +62,8 @@ export default function BattleScreen({
   const [creditRows, setCreditRows] = useState([createEmptyRow()]);
   const [tableValues, setTableValues] = useState({});
   const [selectedChoice, setSelectedChoice] = useState('');
+  const [draftValues, setDraftValues] = useState({});
+  const [draftChecked, setDraftChecked] = useState(false);
 
   // Result & feedback state for current question
   const [gradedResult, setGradedResult] = useState(null);
@@ -98,6 +100,8 @@ export default function BattleScreen({
     setCreditRows([createEmptyRow()]);
     setTableValues({});
     setSelectedChoice('');
+    setDraftValues({});
+    setDraftChecked(false);
     setGradedResult(null);
     setEnemyHpPct(100);
     setFloatingText(null);
@@ -376,6 +380,112 @@ export default function BattleScreen({
             {current.question}
           </p>
         </section>
+
+        {/* Draft Worksheet (Optional CBT Scratchpad Aid) */}
+        {current.draft && Array.isArray(current.draft.rows) && current.draft.rows.length > 0 && (
+          <section className="rounded-2xl bg-slate-900/95 border border-sky-500/35 p-3.5 shadow-md space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-black tracking-wider text-sky-300 uppercase">
+                  下書きワークシート（任意）
+                </div>
+                {current.draft.formatName && (
+                  <h3 className="font-display text-sm font-extrabold text-slate-100 mt-0.5">
+                    {current.draft.formatName}
+                  </h3>
+                )}
+              </div>
+              {!gradedResult && (
+                <button
+                  type="button"
+                  onClick={() => setDraftChecked((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 shrink-0 transition active:scale-95"
+                >
+                  {draftChecked ? 'ヒントを隠す' : '下書きを確認'}
+                </button>
+              )}
+            </div>
+
+            {Array.isArray(current.draft.accountHints) && current.draft.accountHints.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-bold text-slate-400 mr-0.5">勘定ヒント:</span>
+                {current.draft.accountHints.map((hint) => (
+                  <span
+                    key={hint}
+                    className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 border border-slate-700"
+                  >
+                    {hint}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2">
+              {current.draft.rows.map((dRow) => {
+                const rawVal = draftValues[dRow.key] ?? '';
+                const parsedVal = parseNumericInput(rawVal);
+                const showCheck = draftChecked || Boolean(gradedResult);
+                const isOk = parsedVal !== null && parsedVal === dRow.answer;
+                const hasInput = rawVal !== '';
+
+                return (
+                  <div
+                    key={dRow.key}
+                    className="rounded-xl bg-slate-950/75 border border-slate-800 p-2.5 space-y-1.5"
+                  >
+                    <div className="text-xs font-semibold text-slate-200 leading-snug">
+                      {dRow.label}
+                    </div>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        disabled={Boolean(gradedResult)}
+                        value={rawVal}
+                        onChange={(e) =>
+                          setDraftValues((prev) => ({
+                            ...prev,
+                            [dRow.key]: formatNumberWithCommas(e.target.value),
+                          }))
+                        }
+                        placeholder="数値を入力"
+                        aria-label={dRow.label}
+                        className={`w-full rounded-lg pl-3 pr-12 py-2 text-right text-base font-semibold tabular-nums border focus:outline-none transition ${
+                          showCheck && (hasInput || gradedResult)
+                            ? isOk
+                              ? 'bg-emerald-950/60 border-emerald-500 text-emerald-200'
+                              : 'bg-rose-950/60 border-rose-500 text-rose-200'
+                            : 'bg-slate-900 border-slate-700 text-slate-100 focus:border-sky-400'
+                        }`}
+                      />
+                      {dRow.unit && (
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                          {dRow.unit}
+                        </span>
+                      )}
+                    </div>
+                    {showCheck && (
+                      <div className="flex flex-col gap-0.5 pt-0.5 text-[11px]">
+                        <div
+                          className={`font-bold tabular-nums ${
+                            isOk ? 'text-emerald-300' : 'text-amber-300'
+                          }`}
+                        >
+                          {isOk ? '✓ OK: ' : '正解: '}
+                          {dRow.answer.toLocaleString()}
+                          {dRow.unit || ''}
+                        </div>
+                        {dRow.linkNote && (
+                          <div className="text-slate-400 leading-snug">{dRow.linkNote}</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Answer Input UI */}
         {current.type === 'journal' && (
