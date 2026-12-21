@@ -132,6 +132,26 @@
   animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes confettiFall {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) rotate(0deg) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), var(--dy, 110px)) rotate(var(--rot, 540deg)) scale(0.75);
+  }
+}
+
+.confetti-piece {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: confettiFall 0.95s cubic-bezier(0.16, 0.84, 0.44, 1) forwards;
+}
+
 /* Custom subtle scrollbars for wide accounting tables */
 .scroll-thin::-webkit-scrollbar {
   height: 6px;

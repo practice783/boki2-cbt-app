@@ -236,10 +236,13 @@ export default function BattleScreen({
       setCorrectCount((c) => c + 1);
       setEnemyHpPct(0);
       setShakeEnemy(true);
-      const dmg = 100 + nextCombo * 25;
+      const customDmg = current.reward?.damage;
+      const dmg = typeof customDmg === 'number' ? customDmg : 100 + nextCombo * 25;
+      const label = current.reward?.critLabel || (nextCombo >= 2 ? 'CRITICAL!' : 'HIT!');
       setFloatingText({
-        text: nextCombo >= 2 ? `CRITICAL! -${dmg}` : `HIT! -${dmg}`,
+        text: `${label} -${dmg.toLocaleString()}`,
         tone: 'good',
+        confetti: true,
       });
       setTimeout(() => setShakeEnemy(false), 450);
     } else {
@@ -468,15 +471,46 @@ export default function BattleScreen({
           } ${shakeEnemy ? 'animate-shake' : ''}`}
         >
           {floatingText && (
-            <div
-              className={`pointer-events-none absolute left-1/2 top-1/2 z-20 font-display text-xl font-black whitespace-nowrap animate-float-up ${
-                floatingText.tone === 'good'
-                  ? 'text-amber-300 drop-shadow-[0_2px_8px_rgba(251,191,36,0.6)]'
-                  : 'text-rose-400 drop-shadow-[0_2px_8px_rgba(244,63,94,0.6)]'
-              }`}
-            >
-              {floatingText.text}
-            </div>
+            <>
+              {floatingText.confetti && (
+                <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden" aria-hidden="true">
+                  {[
+                    { dx: '-90px', dy: '60px', rot: '-260deg', c: '#fbbf24', l: '45%' },
+                    { dx: '-60px', dy: '-35px', rot: '310deg', c: '#34d399', l: '50%' },
+                    { dx: '-30px', dy: '75px', rot: '-420deg', c: '#38bdf8', l: '48%' },
+                    { dx: '0px', dy: '-45px', rot: '200deg', c: '#f472b6', l: '50%' },
+                    { dx: '35px', dy: '70px', rot: '380deg', c: '#fbbf24', l: '52%' },
+                    { dx: '68px', dy: '-30px', rot: '-300deg', c: '#34d399', l: '50%' },
+                    { dx: '95px', dy: '55px', rot: '450deg', c: '#38bdf8', l: '55%' },
+                    { dx: '-110px', dy: '15px', rot: '180deg', c: '#f97316', l: '46%' },
+                    { dx: '112px', dy: '10px', rot: '-220deg', c: '#fde047', l: '54%' },
+                    { dx: '-20px', dy: '-55px', rot: '500deg', c: '#a7f3d0', l: '49%' },
+                  ].map((p, i) => (
+                    <span
+                      key={i}
+                      className="confetti-piece"
+                      style={{
+                        left: p.l,
+                        top: '42%',
+                        backgroundColor: p.c,
+                        '--dx': p.dx,
+                        '--dy': p.dy,
+                        '--rot': p.rot,
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              <div
+                className={`pointer-events-none absolute left-1/2 top-1/2 z-20 font-display text-xl font-black whitespace-nowrap animate-float-up ${
+                  floatingText.tone === 'good'
+                    ? 'text-amber-300 drop-shadow-[0_2px_8px_rgba(251,191,36,0.6)]'
+                    : 'text-rose-400 drop-shadow-[0_2px_8px_rgba(244,63,94,0.6)]'
+                }`}
+              >
+                {floatingText.text}
+              </div>
+            </>
           )}
 
           <div className="flex items-center gap-3">
@@ -869,6 +903,27 @@ export default function BattleScreen({
                   </>
                 )}
               </div>
+              {gradedResult.isCorrect && current.reward && (
+                <div className="mt-2.5 pt-2.5 border-t border-emerald-500/25 space-y-1.5">
+                  {current.reward.praise && (
+                    <p className="text-xs font-bold text-amber-200 leading-snug">
+                      {current.reward.praise}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-black tabular-nums">
+                    {typeof current.reward.xp === 'number' && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200">
+                        +{current.reward.xp.toLocaleString()} XP
+                      </span>
+                    )}
+                    {typeof current.reward.gold === 'number' && (
+                      <span className="px-2 py-0.5 rounded-full bg-yellow-500/20 border border-yellow-400/40 text-yellow-200">
+                        +{current.reward.gold.toLocaleString()} G
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Correct Answer Box */}
